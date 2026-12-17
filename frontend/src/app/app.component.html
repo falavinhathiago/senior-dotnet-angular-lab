@@ -1,0 +1,418 @@
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">.NET 8 + NG</div>
+      <div>
+        <h1>SeniorLab — Engenharia C# Sênior</h1>
+        <p class="subtitle">Clean Code · SOLID · DDD · Paralelismo em Escala · OpenTelemetry · Docker</p>
+      </div>
+    </div>
+    <div class="meta-pills">
+      <span class="pill pill-green">API: {{ observability()?.healthStatus ?? 'Conectando...' }}</span>
+      <span class="pill pill-blue" title="X-Correlation-Id da última requisição">
+        CorrelationId: <code>{{ correlationId().slice(0, 12) }}</code>
+      </span>
+      <a class="pill pill-link" href="/swagger" target="_blank" rel="noopener">Swagger / OpenAPI ↗</a>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button [class.active]="activeTab() === 'architecture'" (click)="setTab('architecture')">
+      1. Arquitetura & SOLID
+    </button>
+    <button [class.active]="activeTab() === 'parallelism'" (click)="setTab('parallelism')">
+      2. Paralelismo em Escala
+    </button>
+    <button [class.active]="activeTab() === 'observability'" (click)="setTab('observability')">
+      3. Observabilidade (OTel)
+    </button>
+    <button [class.active]="activeTab() === 'orders'" (click)="setTab('orders')">
+      4. Pedidos (DDD & Result)
+    </button>
+    <button [class.active]="activeTab() === 'study'" (click)="setTab('study')">
+      5. Estudo Diário ({{ completedTopicsCount() }}/{{ studyTopics().length }})
+    </button>
+  </nav>
+
+  @if (errorBanner()) {
+    <div class="banner banner-error">
+      <span>{{ errorBanner() }}</span>
+      <button class="banner-close" (click)="errorBanner.set(null)">×</button>
+    </div>
+  }
+  @if (successBanner()) {
+    <div class="banner banner-success">
+      <span>{{ successBanner() }}</span>
+      <button class="banner-close" (click)="successBanner.set(null)">×</button>
+    </div>
+  }
+
+  <main class="content">
+    <!-- TAB 1: ARCHITECTURE & SOLID -->
+    @if (activeTab() === 'architecture') {
+      <section class="section">
+        <div class="section-header">
+          <h2>Clean Architecture + DDD em Camadas</h2>
+          <p>Dependências apontam sempre para o centro (<code>Domain</code> não referencia nenhum pacote externo — validado em CI pelo <code>ArchitectureTests.cs</code>).</p>
+        </div>
+
+        <div class="grid-2">
+          @for (layer of architectureLayers; track layer.name) {
+            <article class="card" [style.border-top-color]="layer.color">
+              <div class="card-head">
+                <h3>{{ layer.name }}</h3>
+                <span class="tag" [style.color]="layer.color">{{ layer.badge }}</span>
+              </div>
+              <ul class="bullet-list">
+                @for (item of layer.items; track item) {
+                  <li>{{ item }}</li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <h2>Princípios SOLID Aplicados no Código Real</h2>
+        </div>
+        <div class="solid-grid">
+          @for (s of solidPractices; track s.letter) {
+            <div class="solid-card">
+              <div class="solid-letter">{{ s.letter }}</div>
+              <h4>{{ s.title }}</h4>
+              <p>{{ s.desc }}</p>
+              <code class="file-ref">{{ s.file }}</code>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- TAB 2: PARALLELISM WORKBENCH -->
+    @if (activeTab() === 'parallelism') {
+      <section class="section">
+        <div class="section-header row-between">
+          <div>
+            <h2>Processamento em Grande Escala & Paralelismo (.NET 8)</h2>
+            <p>Compare <code>System.Threading.Channels</code> (Producer/Consumer com backpressure), <code>Parallel.ForEachAsync</code> e o baseline sequencial em tempo real.</p>
+          </div>
+          <button class="btn btn-purple" (click)="runBenchmarkSuite()">
+            ▶ Rodar Benchmark Comparativo (3 Estratégias)
+          </button>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-grid">
+            <label>
+              Nome do Job
+              <input [(ngModel)]="batchName" type="text" />
+            </label>
+            <label>
+              Estratégia
+              <select [(ngModel)]="batchStrategy">
+                <option value="ChannelPipeline">System.Threading.Channels (Backpressure)</option>
+                <option value="ParallelForEachAsync">Parallel.ForEachAsync (MaxDegreeOfParallelism)</option>
+                <option value="SequentialBaseline">Sequential Baseline (1 Thread)</option>
+              </select>
+            </label>
+            <label>
+              Itens (100 - 100.000)
+              <input [(ngModel)]="batchTotalItems" type="number" min="100" max="100000" step="500" />
+            </label>
+            <label>
+              Workers Paralelos (1 - 64)
+              <input [(ngModel)]="batchParallelism" type="number" min="1" max="64" />
+            </label>
+            <label>
+              Carga CPU/item (µs)
+              <input [(ngModel)]="batchWorkUs" type="number" min="0" max="5000" step="20" />
+            </label>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" (click)="launchBatchJob()">Enfileirar Job no BackgroundWorker</button>
+            <button class="btn btn-ghost" (click)="refreshBatchJobs()">Atualizar Lista</button>
+            @if (bestSpeedup()) {
+              <span class="pill pill-green">Speedup medido: {{ bestSpeedup() }}x mais rápido que o sequencial</span>
+            }
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Execuções & Throughput (itens/seg)</h3>
+          @if (batchJobs().length === 0) {
+            <p class="empty">Nenhum job executado ainda. Clique em <strong>Rodar Benchmark Comparativo</strong> para ver o ganho de paralelismo na prática.</p>
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Job</th>
+                    <th>Estratégia</th>
+                    <th>Status</th>
+                    <th>Itens</th>
+                    <th>Workers</th>
+                    <th>Tempo</th>
+                    <th>Throughput</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (job of batchJobs(); track job.id) {
+                    <tr>
+                      <td>
+                        <strong>{{ job.name }}</strong>
+                        @if (job.traceId) {
+                          <div class="sub-code">Trace: {{ job.traceId.slice(0, 14) }}</div>
+                        }
+                      </td>
+                      <td><span class="tag-pill">{{ job.strategy }}</span></td>
+                      <td>
+                        <span class="status-badge" [attr.data-status]="job.status">{{ job.status }} ({{ job.progressPercentage }}%)</span>
+                      </td>
+                      <td>{{ job.processedItems | number }} / {{ job.totalItems | number }}</td>
+                      <td>{{ job.maxDegreeOfParallelism }} (pico: {{ job.peakWorkerThreads }})</td>
+                      <td>{{ job.elapsedMilliseconds | number:'1.1-1' }} ms</td>
+                      <td class="throughput-cell">
+                        <div class="bar-track">
+                          <div class="bar-fill" [style.width.%]="getBarWidth(job.itemsPerSecond)"></div>
+                        </div>
+                        <span>{{ job.itemsPerSecond | number:'1.0-0' }} /s</span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- TAB 3: OBSERVABILITY -->
+    @if (activeTab() === 'observability') {
+      <section class="section">
+        <div class="section-header row-between">
+          <div>
+            <h2>Observabilidade em Tempo Real (OpenTelemetry + Runtime Metrics)</h2>
+            <p>Spans distribuídos capturados via <code>ActivitySource</code> + métricas reais de GC/ThreadPool + pronto para OTLP/Jaeger via Docker.</p>
+          </div>
+          <div class="row-gap">
+            <label class="toggle-label">
+              <input type="checkbox" [checked]="autoRefresh()" (change)="autoRefresh.set(!autoRefresh())" />
+              Auto-refresh (2s)
+            </label>
+            <button class="btn btn-ghost" (click)="refreshObservability()">Atualizar Agora</button>
+          </div>
+        </div>
+
+        @if (observability(); as obs) {
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Memória Gerenciada (GC)</span>
+              <strong class="kpi-value">{{ obs.metrics.managedMemoryMb }} MB</strong>
+              <span class="kpi-sub">Working Set: {{ obs.metrics.workingSetMb }} MB</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">ThreadPool / CPUs</span>
+              <strong class="kpi-value">{{ obs.metrics.threadPoolThreads }} threads</strong>
+              <span class="kpi-sub">{{ obs.metrics.processorCount }} cores disponíveis</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Itens Processados (Batch)</span>
+              <strong class="kpi-value">{{ obs.metrics.totalBatchItemsProcessed | number }}</strong>
+              <span class="kpi-sub">{{ obs.metrics.totalBatchJobsExecuted }} jobs · média {{ obs.metrics.averageBatchThroughputItemsPerSec | number:'1.0-0' }}/s</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Pedidos Criados (DDD)</span>
+              <strong class="kpi-value">{{ obs.metrics.totalOrdersCreated }}</strong>
+              <span class="kpi-sub">Serviço: {{ obs.serviceName }}</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Spans Distribuídos Recentes (OpenTelemetry ActivitySource)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Operação</th>
+                    <th>TraceId</th>
+                    <th>SpanId</th>
+                    <th>Duração</th>
+                    <th>Status</th>
+                    <th>Tags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (span of obs.recentTraces; track span.spanId) {
+                    <tr>
+                      <td><strong>{{ span.operationName }}</strong></td>
+                      <td><code>{{ span.traceId.slice(0, 16) }}</code></td>
+                      <td><code>{{ span.spanId }}</code></td>
+                      <td>{{ span.durationMs }} ms</td>
+                      <td><span class="status-badge" [attr.data-status]="span.status">{{ span.status }}</span></td>
+                      <td class="tags-cell">
+                        @for (t of tagEntries(span.tags); track t.key) {
+                          <span class="mini-tag">{{ t.key }}={{ t.value }}</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- TAB 4: ORDERS (DDD & RESULT PATTERN) -->
+    @if (activeTab() === 'orders') {
+      <section class="section">
+        <div class="section-header">
+          <h2>Pedidos — DDD Aggregates, Value Objects & Result Pattern</h2>
+          <p>Teste invariantes reais: tente criar um SKU fora do padrão <code>AAA-0000</code> ou preço negativo para ver o <code>Result&lt;T&gt;</code> retornar <strong>RFC 7807 ProblemDetails</strong> sem lançar exception.</p>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-grid">
+            <label>
+              Cliente (mín. 3 chars)
+              <input [(ngModel)]="orderCustomer" type="text" />
+            </label>
+            <label>
+              Moeda (BRL/USD/EUR)
+              <select [(ngModel)]="orderCurrency">
+                <option value="BRL">BRL</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </label>
+            <label>
+              SKU (padrão AAA-0000)
+              <input [(ngModel)]="orderSku" type="text" />
+            </label>
+            <label>
+              Produto
+              <input [(ngModel)]="orderProduct" type="text" />
+            </label>
+            <label>
+              Quantidade
+              <input [(ngModel)]="orderQuantity" type="number" min="1" />
+            </label>
+            <label>
+              Preço Unitário
+              <input [(ngModel)]="orderUnitPrice" type="number" step="0.01" />
+            </label>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" (click)="createOrder()">Criar Pedido (Aggregate Root)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Pedidos Registrados</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Cliente</th>
+                  <th>Itens (SKU)</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (order of orders(); track order.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ order.customerName }}</strong>
+                      <div class="sub-code">{{ order.id }}</div>
+                    </td>
+                    <td>
+                      @for (item of order.items; track item.sku) {
+                        <div><code>{{ item.sku }}</code> {{ item.productName }} (×{{ item.quantity }})</div>
+                      }
+                    </td>
+                    <td><strong>{{ order.currency }} {{ order.totalAmount | number:'1.2-2' }}</strong></td>
+                    <td><span class="status-badge" [attr.data-status]="order.status">{{ order.status }}</span></td>
+                    <td>
+                      @if (order.status !== 'Completed') {
+                        <button class="btn btn-small" (click)="completeOrder(order.id)">Concluir</button>
+                      } @else {
+                        <span class="muted-text">Concluído</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- TAB 5: DAILY STUDY ROADMAP -->
+    @if (activeTab() === 'study') {
+      <section class="section">
+        <div class="section-header row-between">
+          <div>
+            <h2>Trilha de Estudo Diário — Dev C# Sênior + Angular</h2>
+            <p>Marque tópicos concluídos e registre sua prática diária. Cada item aponta direto para o arquivo real deste projeto.</p>
+          </div>
+          <div class="progress-box">
+            <span>Progresso: <strong>{{ studyProgress() }}%</strong></span>
+            <div class="bar-track wide">
+              <div class="bar-fill green" [style.width.%]="studyProgress()"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="study-list">
+          @for (topic of studyTopics(); track topic.id) {
+            <article class="card study-card" [class.done]="topic.isCompleted">
+              <div class="study-head">
+                <div class="row-gap">
+                  <input type="checkbox" [checked]="topic.isCompleted" (change)="toggleTopic(topic.id)" />
+                  <span class="day-badge">Dia {{ topic.dayNumber }}</span>
+                  <span class="tag-pill">{{ topic.category }}</span>
+                  <h3>{{ topic.title }}</h3>
+                </div>
+                <button class="btn btn-small" (click)="openLogForm(topic.id)">+ Registrar Prática Hoje</button>
+              </div>
+              <p class="study-summary">{{ topic.summary }}</p>
+              <div class="study-tip">
+                <strong>Dica Sênior:</strong> {{ topic.seniorPracticeTip }}
+              </div>
+              <div class="study-footer">
+                <span>Código neste repo: <code>{{ topic.codeReference }}</code></span>
+                <span>{{ topic.logs.length }} registro(s) de estudo</span>
+              </div>
+
+              @if (selectedTopicId() === topic.id) {
+                <div class="log-form">
+                  <input [(ngModel)]="studyLogNotes" type="text" placeholder="O que você implementou ou revisou hoje?" />
+                  <input [(ngModel)]="studyLogMinutes" type="number" min="5" max="480" class="min-input" />
+                  <span class="muted-text">min</span>
+                  <button class="btn btn-primary btn-small" (click)="submitStudyLog(topic.id)">Salvar</button>
+                </div>
+              }
+
+              @if (topic.logs.length > 0) {
+                <div class="logs-list">
+                  @for (log of topic.logs; track $index) {
+                    <div class="log-item">
+                      <code>{{ log.date }}</code> · <strong>{{ log.minutesSpent }} min</strong> — {{ log.notes }}
+                    </div>
+                  }
+                </div>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    }
+  </main>
+</div>

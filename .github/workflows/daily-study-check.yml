@@ -1,0 +1,27 @@
+name: Daily Study & Health Check
+
+on:
+  schedule:
+    - cron: '0 11 * * *' # Todo dia às 08:00 (Brasília) / 11:00 UTC
+  workflow_dispatch:
+
+jobs:
+  daily-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run Architecture & Parallelism Tests
+        working-directory: backend
+        run: dotnet test SeniorLab.sln --verbosity normal
+      - name: Check Outdated NuGet Packages
+        working-directory: backend
+        run: dotnet list SeniorLab.sln package --outdated || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Angular Production Build
+        working-directory: frontend
+        run: npm ci && npm run build

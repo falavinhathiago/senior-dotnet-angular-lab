@@ -1,0 +1,23 @@
+using SeniorLab.Domain.Abstractions;
+
+namespace SeniorLab.Application.Abstractions;
+
+public interface ICommand<TResponse>;
+public interface IQuery<TResponse>;
+
+public interface ICommandHandler<in TCommand, TResponse>
+    where TCommand : ICommand<TResponse>
+{
+    Task<Result<TResponse>> HandleAsync(TCommand command, CancellationToken cancellationToken = default);
+}
+
+public interface IQueryHandler<in TQuery, TResponse>
+    where TQuery : IQuery<TResponse>
+{
+    Task<TResponse> HandleAsync(TQuery query, CancellationToken cancellationToken = default);
+}
+
+public interface IDomainEventDispatcher
+{
+    Task DispatchAsync(IEnumerable<IDomainEvent> domainEvents, CancellationToken cancellationToken = default);
+}

@@ -1,0 +1,33 @@
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: seniorlab-jaeger
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: seniorlab-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - OpenTelemetry__OtlpEndpoint=http://jaeger:4317
+    ports:
+      - "5080:8080"
+    depends_on:
+      - jaeger
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: seniorlab-web
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
